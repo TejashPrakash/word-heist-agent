@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word Heist — crack the vault one letter at a time</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #131a24; --line: #24303f; --ink: #e6edf3; --muted: #8b98a8;
+    --gold: #f2c14e; --good: #3fb950; --bad: #f85149; --cool: #58a6ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(1200px 600px at 50% -10%, #16202c 0%, var(--bg) 60%);
+    color: var(--ink); font: 16px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    display: flex; align-items: flex-start; justify-content: center; padding: 24px 16px 48px; }
+  main { width: 100%; max-width: 720px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: .5px; }
+  h1 span { color: var(--gold); }
+  .tag { color: var(--muted); font-size: 13px; margin: 0; }
+  .bar { display: flex; gap: 10px; margin: 18px 0 8px; flex-wrap: wrap; }
+  .stat { flex: 1 1 120px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 22px; }
+  .stat small { color: var(--muted); font-size: 12px; letter-spacing: .4px; text-transform: uppercase; }
+  .vault { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-top: 14px; }
+  .vault-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  .target-pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 8px;
+    background: #0b1118; border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .target-pill b { color: var(--gold); letter-spacing: 3px; font-size: 16px; text-transform: uppercase; }
+  .row { display: flex; gap: 10px; justify-content: center; margin: 10px 0; }
+  .tile { width: 56px; height: 64px; border-radius: 10px; border: 2px solid var(--line); background: #0b1118;
+    display: flex; align-items: center; justify-content: center; font-size: 28px; text-transform: uppercase;
+    cursor: pointer; user-select: none; transition: transform .08s ease, border-color .15s, box-shadow .15s; }
+  .tile:active { transform: translateY(1px); }
+  .tile.match { border-color: rgba(63, 185, 80, .55); color: var(--good); }
+  .tile.diff { border-color: var(--gold); color: var(--gold); }
+  .tile.edited { background: #192433; border-color: var(--cool); color: var(--ink); }
+  .tile.active { box-shadow: 0 0 0 3px rgba(88, 166, 255, .35); border-color: var(--cool); }
+  .tile.locked { opacity: .55; cursor: default; box-shadow: none; }
+  .ladder { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow: auto; }
+  .step { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; background: #0b1118; border: 1px solid transparent; }
+  .step .w { letter-spacing: 4px; font-size: 18px; }
+  .step .d { color: var(--muted); font-size: 12px; }
+  .step.hint { border-color: var(--line); }
+  .step.target { border-color: var(--gold); }
+  .msg { min-height: 24px; text-align: center; margin-top: 10px; font-size: 14px; }
+  .msg.bad { color: var(--bad); } .msg.good { color: var(--good); } .msg.cool { color: var(--cool); }
+  .keys { display: flex; gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+  button { font: inherit; color: var(--ink); background: #1b2634; border: 1px solid var(--line); border-radius: 9px;
+    padding: 8px 14px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--muted); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { background: var(--gold); color: #1a1305; border-color: var(--gold); font-weight: 700; }
+  .help { margin-top: 18px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .help b { color: var(--ink); }
+  .over { text-align: center; padding: 8px 0; }
+  .over h2 { margin: 6px 0; color: var(--gold); }
+  .meter { height: 8px; border-radius: 99px; background: #0b1118; border: 1px solid var(--line); overflow: hidden; margin-top: 6px; }
+  .meter i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), #ffe6a1); width: 100%; transition: width .2s; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Word <span>Heist</span></h1>
+      <p class="tag">Four dials. One vault. Turn a single letter at a time — every position on the way must be a real word.</p>
+    </div>
+  </header>
+
+  <div class="bar">
+    <div class="stat"><small>Vault</small><b id="vaultNo">#1</b></div>
+    <div class="stat"><small>Moves left</small><b id="movesLeft">6</b><div class="meter"><i id="meter"></i></div></div>
+    <div class="stat"><small>Loot</small><b id="loot">0</b></div>
+    <div class="stat"><small>Clean runs</small><b id="streak">0</b></div>
+  </div>
+
+  <section class="vault">
+    <div class="vault-head">
+      <span class="target-pill">Start <b id="startWord">----</b></span>
+      <span class="target-pill">Target <b id="targetWord">----</b></span>
+    </div>
+    <div class="row" id="dialRow"></div>
+    <div class="msg" id="msg">Turn one dial (type a letter) and press Enter to lock it in.</div>
+    <div class="keys">
+      <button id="btnSubmit" class="primary">Submit word</button>
+      <button id="btnClear" title="Revert dial changes (Esc)">Revert dials</button>
+      <button id="btnShuffle" title="Start over on this vault (Shift+R)">Reset vault</button>
+      <button id="btnHint" title="Reveal optimal next step (? or Shift+H)">Reveal a step (-1)</button>
+      <button id="btnNew">Next vault</button>
+    </div>
+    <div class="ladder" id="history"></div>
+  </section>
+
+  <p class="help">
+    <b>Rules.</b> The vault opens on the start word. Each move you change exactly one letter, and the
+    result must be an English word in the vault's dictionary. Reach the target word before the moves run out.
+    Turning a dial to newly match a letter in the target pays <b>+1 loot</b>; cracking the vault with none to
+    spare pays 5, and moves to spare pay double (minimum 5). <b>Clean runs</b> (no rejected words) build a streak
+    that adds to the vault payout. <b>Controls:</b> click a dial (or use Left/Right arrows) and type a letter,
+    or type a four-letter word and press Enter. Backspace undoes a dial turn, Esc reverts dials, ? reveals a step,
+    and Shift+R resets the vault.
+  </p>
+</main>
+<script>
+const WORDS = new Set(["able","acer","acid","acne","acre","acts","adam","adds","adsl","aged","ages","aids","aims","alan","alex","alot","also","alto","anal","andy","anna","anne","anti","apps","aqua","arab","arch","area","arms","army","arts","asia","asin","asks","asus","atom","audi","auto","avon","away","axis","babe","baby","back","bags","bald","bali","ball","band","bang","bank","bare","barn","bars","base","bass","bath","bdsm","beam","bean","bear","beat","beds","beef","been","beer","bell","belt","bend","bent","benz","best","beta","beth","bias","bids","bike","bill","bind","biol","bios","bird","bite","bits","blah","blog","blow","blue","blvd","boat","body","bold","bolt","bomb","bond","bone","boob","book","bool","boom","boot","born","boss","both","bowl","boys","brad","bras","buck","bugs","bulk","bull","burn","bush","busy","butt","buys","buzz","byte","cafe","cage","cake","call","calm","came","camp","cams","cant","cape","caps","carb","card","care","carl","cars","cart","casa","case","cash","cast","cats","cave","cdna","cell","cent","chad","chan","char","chat","chef","chem","chen","chip","ciao","cite","city","clan","clay","clip","club","cnet","coal","coat","cock","code","coin","cold","cole","come","comm","comp","conf","cons","cook","cool","cope","copy","cord","core","cork","corn","corp","cost","cove","crap","crew","crop","cruz","ctrl","cuba","cube","cult","cunt","cups","cure","cute","cuts","dale","dame","damn","dana","dans","dare","dark","dash","data","date","dave","dawn","days","dead","deaf","deal","dean","dear","debt","deck","deep","deer","dell","demo","deny","dept","desk","dial","dice","dick","died","dies","diet","diff","dirt","disc","dish","disk","dist","dive","divx","dock","docs","does","dogs","doll","dome","done","dont","doom","door","dose","doug","down","drag","draw","drew","drop","drug","drum","dual","duck","dude","duke","dumb","dump","dust","duty","dvds","each","earl","earn","ears","ease","east","easy","ebay","echo","eden","edge","edit","eggs","else","emma","ends","epic","eric","erik","espn","euro","eval","even","ever","evil","exam","exec","exit","expo","eyed","eyes","face","fact","fail","fair","fake","fall","fame","fans","faqs","fare","farm","fast","fate","fear","feat","feed","feel","fees","feet","fell","felt","feof","fiji","file","fill","film","find","fine","fire","firm","fish","fist","fits","five","flag","flat","flex","flip","flow","flux","foam","fold","folk","font","food","fool","foot","ford","fork","form","fort","foto","foul","four","fred","free","frog","from","fuck","fuel","fuji","full","fund","funk","gage","gain","gale","game","gang","gaps","gary","gate","gave","gays","gear","geek","gene","gets","gift","girl","give","glad","glen","glow","gmbh","goal","goat","gods","goes","gold","golf","gone","good","gore","goto","grab","grad","gras","gray","greg","grew","grey","grid","grip","grow","guam","gulf","guns","guru","guys","gzip","hack","hair","half","hall","halo","hand","hang","hans","hard","harm","hart","hash","hate","hats","have","hawk","hdtv","head","hear","heat","heel","held","hell","help","herb","here","hero","hide","high","hill","hint","hire","hist","hits","hold","hole","holy","home","hong","hood","hook","hope","horn","hose","host","hour","href","html","http","huge","hugh","hugo","hull","hung","hunt","hurt","icon","idea","idle","idol","ieee","inch","incl","info","inns","intl","into","iowa","ipaq","ipod","iran","iraq","iron","isbn","isle","issn","item","jack","jade","jail","jake","jane","java","jazz","jean","jeep","jeff","jets","jews","jill","joan","jobs","joel","john","join","joke","jose","josh","jpeg","juan","judy","july","jump","june","junk","jury","just","karl","kate","keen","keep","keno","kent","kept","keys","kick","kids","kill","kind","king","kirk","kiss","kits","knee","knew","knit","know","kong","kurt","kyle","labs","lace","lack","lady","laid","lake","lamb","lamp","land","lane","lang","laos","last","late","lawn","laws","lazy","lead","leaf","lean","left","legs","lens","leon","less","lets","levy","libs","lies","life","lift","like","lime","line","link","lion","lips","lisa","list","lite","live","load","loan","lock","logo","logs","lone","long","look","loop","lord","lose","loss","lost","lots","loud","love","lows","luck","lucy","luis","luke","lung","lynn","made","mail","main","make","male","mali","mall","many","maps","marc","mark","mars","mart","mary","mask","mass","mate","math","mats","matt","maui","meal","mean","meat","meet","mega","memo","mens","ment","menu","mere","mesa","mesh","mess","meta","mice","midi","mike","mild","mile","milf","milk","mill","mime","mind","mine","mini","mins","mint","misc","miss","mode","mods","mold","moms","mono","mood","moon","more","moss","most","move","mpeg","mrna","msie","much","must","muze","myth","nail","name","nano","nasa","nato","navy","ncaa","near","neck","need","neil","neon","nest","news","next","nice","nick","nike","nine","node","none","noon","norm","nose","note","nova","ntsc","nude","nuke","null","nuts","oaks","oclc","odds","oecd","ohio","oils","okay","oman","once","ones","only","onto","oops","open","oral","orgy","ours","oval","oven","over","owen","owns","pace","pack","pads","page","paid","pain","pair","pale","palm","para","park","part","paso","pass","past","path","paul","pays","pdas","peak","peas","peer","penn","pens","perl","peru","pest","pete","pets","phil","phys","pick","pics","pike","pill","pine","ping","pink","pins","pipe","piss","plan","play","plot","plug","plus","pmid","poem","poet","pole","poll","polo","poly","pond","pool","poor","pope","pork","porn","port","pose","post","pour","pray","prep","prev","prix","proc","pros","prot","pubs","pull","pump","punk","pure","push","puts","quad","quit","quiz","race","rack","rage","raid","rail","rain","rand","rank","rape","rare","rate","rats","rays","read","real","rear","reed","reef","reel","reid","rely","reno","rent","rest","rica","rice","rich","rick","rico","ride","ring","ripe","rise","risk","road","rock","role","roll","rome","roof","room","root","rope","rosa","rose","ross","rows","ruby","rugs","rule","runs","rush","ruth","ryan","safe","sage","said","sail","sake","sale","salt","same","sand","sans","sara","save","says","scan","scsi","seal","sean","seas","seat","seed","seek","seem","seen","sees","sega","self","sell","semi","send","sent","sept","sets","sexo","sexy","shaw","shed","ship","shit","shoe","shop","shot","show","shut","sick","side","sign","silk","sims","sing","sink","site","size","skin","skip","slim","slip","slot","slow","slut","smtp","snap","snow","soap","sofa","soft","soil","sold","sole","solo","soma","some","song","sons","sony","soon","sort","soul","soup","spam","span","spas","spec","spin","spot","stan","star","stat","stay","stem","step","stop","stud","such","suck","suit","sure","surf","suse","swap","swim","sync","tabs","tags","tail","take","tale","talk","tall","tank","tape","task","taxi","team","tear","tech","teen","tell","temp","tend","tent","term","test","text","thai","than","that","thee","them","then","they","thin","this","thou","thru","thus","tide","tied","tier","ties","tile","till","time","tiny","tion","tips","tire","tits","todd","told","toll","tone","tons","tony","took","tool","tops","tour","town","toys","trap","tray","tree","trek","treo","trim","trio","trip","troy","true","tube","tune","turn","twin","type","ugly","undo","unit","univ","unix","unto","upon","urge","urls","usda","used","user","uses","usgs","usps","utah","vary","vast","very","vice","vids","view","viii","visa","void","voip","volt","vote","wage","wait","wake","walk","wall","walt","wang","want","ward","ware","warm","wars","wash","watt","wave","ways","weak","wear","weed","week","well","went","were","west","what","when","whom","wide","wife","wifi","wiki","wild","will","wind","wine","wing","wins","wire","wise","wish","with","wolf","wood","wool","word","work","worm","worn","wrap","xbox","xnxx","yale","yang","yard","yarn","yeah","year","yoga","york","your","zero","zinc","zone","zoom","zope"]);
+const byPattern = new Map();
+for (const w of WORDS) {
+  for (let i = 0; i < 4; i++) {
+    const key = w.slice(0, i) + '*' + w.slice(i + 1);
+    if (!byPattern.has(key)) byPattern.set(key, []);
+    byPattern.get(key).push(w);
+  }
+}
+const neighbours = (w) => {
+  const out = new Set();
+  for (let i = 0; i < 4; i++) {
+    const key = w.slice(0, i) + '*' + w.slice(i + 1);
+    for (const n of byPattern.get(key) ?? []) if (n !== w) out.add(n);
+  }
+  return [...out];
+};
+// Breadth-first search: distance from a word to every reachable word, plus one shortest path.
+function search(start, goal) {
+  const prev = new Map([[start, null]]);
+  let frontier = [start];
+  while (frontier.length) {
+    const next = [];
+    for (const w of frontier) {
+      if (w === goal) break;
+      for (const n of neighbours(w)) {
+        if (prev.has(n)) continue;
+        prev.set(n, w);
+        next.push(n);
+      }
+    }
+    if (prev.has(goal)) break;
+    frontier = next;
+  }
+  if (!prev.has(goal)) return { dist: Infinity, path: null };
+  const path = [];
+  for (let w = goal; w !== null; w = prev.get(w)) path.push(w);
+  return { dist: path.length - 1, path: path.reverse() };
+}
+// Deterministic daily seeding: the same date gives the same vaults everywhere.
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0;
+    return s / 4294967296;
+  };
+}
+const DAY = Math.floor(Date.now() / 86400000);
+let rand = rng(DAY * 2654435761 % 4294967296);
+const pool = [...WORDS].filter((w) => !/^(.)\1/.test(w)).sort();
+function makeVault(index) {
+  const r = rng((DAY * 7919 + index * 104729) % 4294967296);
+  for (let tries = 0; tries < 400; tries++) {
+    const a = pool[Math.floor(r() * pool.length)];
+    const far = neighbours(a);
+    // Walk a few random legal steps, then use the walked word as target if the distance is worthwhile.
+    let cur = a;
+    const seen = new Set([a]);
+    for (let step = 0; step < 6; step++) {
+      const opts = neighbours(cur).filter((w) => !seen.has(w));
+      if (!opts.length) break;
+      cur = opts[Math.floor(r() * opts.length)];
+      seen.add(cur);
+    }
+    if (cur === a) continue;
+    const found = search(a, cur);
+    if (found.dist >= 4 && found.dist <= 7) return { start: a, target: cur, best: found.path, dist: found.dist };
+  }
+  return { start: 'cold', target: 'warm', best: ['cold', 'cord', 'card', 'ward', 'warm'], dist: 4 };
+}
+
+const $ = (id) => document.getElementById(id);
+const state = {
+  vaultNo: 1, vault: makeVault(1), word: '', draft: '', moves: 6, loot: 0, streak: 0,
+  history: [], solved: false, failed: false, clean: true, matchedPaid: new Set(), hinted: [],
+};
+let dial = 0;
+function totalMoves(v) { return v.dist + 2; }
+function render() {
+  $('vaultNo').textContent = '#' + state.vaultNo;
+  $('movesLeft').textContent = state.moves;
+  $('meter').style.width = Math.max(0, Math.min(100, (state.moves / totalMoves(state.vault)) * 100)) + '%';
+  $('loot').textContent = state.loot;
+  $('streak').textContent = state.streak;
+  $('startWord').textContent = state.vault.start;
+  $('targetWord').textContent = state.vault.target;
+  const locked = state.solved || state.failed;
+  $('btnSubmit').disabled = locked || state.draft === state.word;
+  $('btnClear').disabled = locked || state.draft === state.word;
+  $('btnHint').disabled = locked || state.moves <= 1;
+  $('btnNew').className = state.solved || state.failed ? 'primary' : '';
+  $('btnSubmit').className = state.solved || state.failed ? '' : 'primary';
+  const row = $('dialRow');
+  row.textContent = '';
+  for (let i = 0; i < 4; i++) {
+    const t = document.createElement('div');
+    const ch = state.draft[i] ?? '·';
+    const edited = ch !== state.word[i];
+    const matched = ch === state.vault.target[i];
+    const classes = ['tile'];
+    if (locked) classes.push('locked');
+    else if (i === dial) classes.push('active');
+    if (edited) classes.push('edited');
+    else if (matched) classes.push('match');
+    else classes.push('diff');
+    t.className = classes.join(' ');
+    t.textContent = ch;
+    t.title = locked ? '' : 'Dial ' + (i + 1) + ': click, then type a letter';
+    t.onclick = () => {
+      if (locked) return;
+      dial = i;
+      say('Dial ' + (i + 1) + ' selected — type a letter.');
+      render();
+    };
+    row.appendChild(t);
+  }
+  const list = $('history');
+  list.textContent = '';
+  const step = (w, cls, note) => {
+    const d = document.createElement('div');
+    d.className = 'step ' + cls;
+    d.innerHTML = '<span class="w">' + w + '</span><span class="d">' + note + '</span>';
+    list.appendChild(d);
+  };
+  step(state.vault.start, 'hint', 'vault door');
+  for (const h of state.history) step(h.word, h.word === state.vault.target ? 'target' : '', h.note || '');
+  for (const h of state.hinted) step(h, 'hint', 'hint (-1 move)');
+  if (!state.solved) step(state.vault.target, 'target', 'prize');
+}
+function say(text, tone) {
+  const m = $('msg');
+  m.textContent = text;
+  m.className = 'msg' + (tone ? ' ' + tone : '');
+}
+function finish() {
+  state.solved = true;
+  const spare = state.moves;
+  const streakBonus = state.clean ? state.streak * 2 : 0;
+  const payout = Math.max(5, spare * 2) + streakBonus;
+  state.loot += payout;
+  if (state.clean) state.streak += 1;
+  say('Vault cracked in ' + state.history.length + ' moves — payout +' + payout + ' loot. Press Next vault.', 'good');
+  render();
+}
+function resetVault(hard) {
+  if (hard) state.vaultNo += 1;
+  state.vault = makeVault(state.vaultNo);
+  state.word = state.vault.start;
+  state.draft = state.vault.start;
+  state.moves = totalMoves(state.vault);
+  state.history = [];
+  state.solved = false;
+  state.failed = false;
+  state.clean = true;
+  state.matchedPaid = new Set();
+  for (let i = 0; i < 4; i++) {
+    if (state.vault.start[i] === state.vault.target[i]) state.matchedPaid.add(i);
+  }
+  state.hinted = [];
+  dial = 0;
+  say('Vault #' + state.vaultNo + ': ' + state.vault.start.toUpperCase() + ' → ' + state.vault.target.toUpperCase() + '. You have ' + state.moves + ' moves.');
+  render();
+}
+function revertDraft() {
+  if (state.solved || state.failed) return;
+  state.draft = state.word;
+  dial = 0;
+  say('Dials reset to ' + state.word.toUpperCase() + '.');
+  render();
+}
+function submit(word) {
+  if (state.solved || state.failed) return;
+  const w = word.toLowerCase();
+  if (!/^[a-z]{4}$/.test(w)) return say('Four letters, please.', 'bad');
+  if (w === state.word) return say('Turn a dial first — that is already the current word.', 'cool');
+  let diff = 0;
+  let changedIdx = 0;
+  for (let i = 0; i < 4; i++) {
+    if (w[i] !== state.word[i]) {
+      diff++;
+      changedIdx = i;
+    }
+  }
+  if (diff !== 1) return say('Turn exactly one dial: change a single letter from ' + state.word.toUpperCase() + '.', 'bad');
+  if (!WORDS.has(w)) {
+    state.streak = 0;
+    state.clean = false;
+    state.draft = state.word;
+    dial = changedIdx;
+    render();
+    return say('"' + w.toUpperCase() + '" is not in the vault dictionary — clean run lost.', 'bad');
+  }
+  let matchLoot = 0;
+  if (w[changedIdx] === state.vault.target[changedIdx] && !state.matchedPaid.has(changedIdx)) {
+    state.matchedPaid.add(changedIdx);
+    state.loot += 1;
+    matchLoot = 1;
+  }
+  const noteParts = [];
+  if (w === state.vault.target) noteParts.push('the prize');
+  else if (matchLoot) noteParts.push('+1 match');
+  state.history.push({ word: w, note: noteParts.join(', ') });
+  state.word = w;
+  state.draft = w;
+  dial = 0;
+  state.moves -= 1;
+  if (w === state.vault.target) return finish();
+  if (state.moves <= 0) {
+    state.failed = true;
+    state.streak = 0;
+    say('The alarm trips: no moves left. Reset the vault or take the next one.', 'bad');
+    render();
+    return;
+  }
+  const left = search(w, state.vault.target).dist;
+  const bonusMsg = matchLoot ? ' (+1 loot for matching "' + w[changedIdx].toUpperCase() + '")' : '';
+  say('Locked ' + w.toUpperCase() + bonusMsg + '. ' + (left < Infinity ? 'At least ' + left + ' more turn' + (left === 1 ? '' : 's') + '.' : 'No route from here.'), 'cool');
+  render();
+}
+document.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '?') { e.preventDefault(); return hint(); }
+  if (e.shiftKey && e.key.toLowerCase() === 'h') { e.preventDefault(); return hint(); }
+  if (e.shiftKey && e.key.toLowerCase() === 'r') { e.preventDefault(); return resetVault(false); }
+  if (state.solved || state.failed) {
+    if (e.key === 'Enter' && state.solved) resetVault(true);
+    return;
+  }
+  if (e.key === 'Enter') { submit(state.draft); return; }
+  if (e.key === 'Escape') { revertDraft(); return; }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); dial = (dial + 3) % 4; render(); return; }
+  if (e.key === 'ArrowRight') { e.preventDefault(); dial = (dial + 1) % 4; render(); return; }
+  if (e.key === 'Backspace') {
+    e.preventDefault();
+    const letters = state.draft.split('');
+    if (letters[dial] !== state.word[dial]) {
+      letters[dial] = state.word[dial];
+    } else {
+      dial = (dial + 3) % 4;
+      letters[dial] = state.word[dial];
+    }
+    state.draft = letters.join('');
+    render();
+    return;
+  }
+  if (/^[a-zA-Z]$/.test(e.key) && !e.shiftKey) {
+    const letters = state.draft.split('');
+    letters[dial] = e.key.toLowerCase();
+    state.draft = letters.join('');
+    dial = (dial + 1) % 4;
+    render();
+  }
+});
+function hint() {
+  if (state.solved || state.failed) return;
+  const found = search(state.word, state.vault.target);
+  const next = found.path && found.path[1];
+  if (!next) return say('No route from here — reset the vault.', 'cool');
+  if (state.hinted.includes(next)) return say('Already revealed: ' + next.toUpperCase(), 'cool');
+  if (state.moves <= 1) return say('Not enough moves left for a hint.', 'bad');
+  state.moves -= 1;
+  state.hinted.push(next);
+  say('A step is revealed: ' + next.toUpperCase(), 'cool');
+  render();
+}
+$('btnSubmit').onclick = () => submit(state.draft);
+$('btnClear').onclick = revertDraft;
+$('btnNew').onclick = () => resetVault(true);
+$('btnShuffle').onclick = () => resetVault(false);
+$('btnHint').onclick = hint;
+resetVault(false);
+</script>
+</html>
