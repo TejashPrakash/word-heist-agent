@@ -2,13 +2,15 @@
  * Entrypoint for Word Heist.
  *
  * Modes:
- * - Default: reads index.html from this directory and serves it at "/" over HTTP on 127.0.0.1:$PORT (default 3000).
- * - --print: writes index.html to stdout and exits 0 without starting a server.
+ * - Batch (MAKEFUN_OUTPUT_DIR set): writes index.html into MAKEFUN_OUTPUT_DIR (mode 0o644), prints "wrote index.html", and exits 0.
+ * - Print (--print): writes index.html to stdout and exits 0 without starting a server.
+ * - Server (default): serves index.html at "/" (plus "/healthz" and JSON 404) over HTTP on 127.0.0.1:$PORT (default 3000).
  */
 
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HTML_PATH: string = fileURLToPath(new URL("./index.html", import.meta.url));
@@ -37,9 +39,21 @@ function sendJson(res: ServerResponse, statusCode: number, payload: Record<strin
 
 function main(): void {
   const html: string = readFileSync(HTML_PATH, "utf8");
+  const outputDir: string | undefined = process.env.MAKEFUN_OUTPUT_DIR;
+
+  if (outputDir !== undefined && outputDir !== "") {
+    mkdirSync(outputDir, { recursive: true });
+    const outPath: string = join(outputDir, "index.html");
+    writeFileSync(outPath, html, "utf8");
+    chmodSync(outPath, 0o644);
+    process.stdout.write("wrote index.html\n", (): void => {
+      process.exit(0);
+    });
+    return;
+  }
 
   if (process.argv.slice(2).includes("--print")) {
-    process.stdout.write(html, () => {
+    process.stdout.write(html, (): void => {
       process.exit(0);
     });
     return;
